@@ -5,11 +5,16 @@ import ru.kata.spring.boot_security.demo.model.Role;
 import java.util.List;
 
 public interface RoleDao {
+
+
     List<Role> getAllRoles();
+
 
     Role getRoleByName(String roleName);
 
-    void saveRole(Role role);
 
-    Role getRoleById(long roleId);
+    Role getRoleById(long id);
+
+
+    Role saveRole(Role role);
 }
