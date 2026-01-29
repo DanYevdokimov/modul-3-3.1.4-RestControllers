@@ -5,28 +5,23 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.kata.spring.boot_security.demo.model.Role;
+import ru.kata.spring.boot_security.demo.dao.UserDAO;
 import ru.kata.spring.boot_security.demo.model.User;
 
-import javax.persistence.EntityManager;
 import javax.persistence.EntityNotFoundException;
-import javax.persistence.PersistenceContext;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 @Service
 @Transactional(readOnly = true)
 public class UserServiceImpl implements UserService {
 
-    @PersistenceContext
-    private EntityManager entityManager;
+    private final UserDAO userDAO;
     private final RoleService roleService;
     private final PasswordEncoder passwordEncoder;
 
-    // Убрана аннотация @Autowired - Spring автоматически инжектирует зависимости
-    public UserServiceImpl(RoleService roleService, PasswordEncoder passwordEncoder) {
+    public UserServiceImpl(UserDAO userDAO, RoleService roleService, PasswordEncoder passwordEncoder) {
+        this.userDAO = userDAO;
         this.roleService = roleService;
         this.passwordEncoder = passwordEncoder;
     }
@@ -34,20 +29,14 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional(readOnly = true)
     public List<User> getAllUsers() {
-        return entityManager.createQuery("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.roles", User.class)
-                .getResultList();
+        return userDAO.getAllUsers();
     }
 
     @Override
     @Transactional(readOnly = true)
     public User getUserById(long id) {
-        User user = entityManager.find(User.class, id);
-        if (user == null) {
-            throw new EntityNotFoundException("User with id " + id + " not found");
-        }
-        // Инициализируем роли, если они lazy
-        user.getRoles().size();
-        return user;
+        return userDAO.getUserById(id)
+                .orElseThrow(() -> new EntityNotFoundException("User with id " + id + " not found"));
     }
 
     @Override
@@ -58,108 +47,77 @@ public class UserServiceImpl implements UserService {
             return Optional.empty();
         }
         String username = auth.getName();
-        return Optional.ofNullable(findByUsername(username));
+        return userDAO.findByUsername(username);
     }
 
     @Override
     @Transactional
     public User saveUser(User user, List<Long> roleIds) {
-        // Проверяем уникальность username
-        User existingUser = findByUsername(user.getUsername());
-        if (existingUser != null) {
+        // Бизнес-логика: проверка уникальности username
+        Optional<User> existingUser = userDAO.findByUsername(user.getUsername());
+        if (existingUser.isPresent()) {
             throw new RuntimeException("User with username " + user.getUsername() + " already exists");
         }
 
-        // Кодируем пароль
+        // Бизнес-логика: шифрование пароля
         user.setPassword(passwordEncoder.encode(user.getPassword()));
 
-        // Устанавливаем роли
+        // Бизнес-логика: назначение ролей
         if (roleIds != null && !roleIds.isEmpty()) {
-            Set<Role> roles = new HashSet<>();
-            for (Long roleId : roleIds) {
-                Role role = roleService.getRoleById(roleId);
-                if (role != null) {
-                    roles.add(role);
-                }
-            }
-            user.setRoles(roles);
+            user.setRoles(roleService.getRolesByIds(roleIds));
         }
 
-        // Сохраняем пользователя
-        entityManager.persist(user);
-        return user;
+        return userDAO.save(user);
     }
 
     @Override
     @Transactional
     public void deleteUser(long id) {
-        User user = getUserById(id);
-        entityManager.remove(user);
+        // Бизнес-логика: проверка существования пользователя
+        if (!userDAO.getUserById(id).isPresent()) {
+            throw new EntityNotFoundException("User with id " + id + " not found");
+        }
+        userDAO.delete(id);
     }
 
     @Override
     @Transactional
     public void updateUser(User user, List<Long> roleIds) {
+        // Бизнес-логика: получаем существующего пользователя
         User existingUser = getUserById(user.getId());
 
-        // Проверяем уникальность нового username
+        // Бизнес-логика: проверка уникальности username
         if (!existingUser.getUsername().equals(user.getUsername())) {
-            User userWithSameUsername = findByUsername(user.getUsername());
-            if (userWithSameUsername != null && userWithSameUsername.getId() != user.getId()) {
+            Optional<User> userWithSameUsername = userDAO.findByUsername(user.getUsername());
+            if (userWithSameUsername.isPresent() && userWithSameUsername.get().getId() != user.getId()) {
                 throw new RuntimeException("User with username " + user.getUsername() + " already exists");
             }
-            existingUser.setUsername(user.getUsername());
         }
 
-        // Обновляем базовые поля
-        existingUser.setName(user.getName());
-        existingUser.setLastName(user.getLastName());
-        existingUser.setAge(user.getAge());
-
-        // Обновляем пароль, если он предоставлен
-        if (user.getPassword() != null && !user.getPassword().trim().isEmpty()) {
+        // Бизнес-логика: обновление пароля если указан
+        boolean updatePassword = user.getPassword() != null && !user.getPassword().trim().isEmpty();
+        if (updatePassword) {
             existingUser.setPassword(passwordEncoder.encode(user.getPassword()));
         }
 
-        // Обновляем роли
+        // Бизнес-логика: обновление базовой информации
+        existingUser.setName(user.getName());
+        existingUser.setLastName(user.getLastName());
+        existingUser.setAge(user.getAge());
+        existingUser.setUsername(user.getUsername());
+
+        // Бизнес-логика: обновление ролей
         if (roleIds != null) {
-            Set<Role> roles = new HashSet<>();
-            for (Long roleId : roleIds) {
-                Role role = roleService.getRoleById(roleId);
-                if (role != null) {
-                    roles.add(role);
-                }
-            }
-            existingUser.setRoles(roles);
+            existingUser.setRoles(roleService.getRolesByIds(roleIds));
         }
 
-        entityManager.merge(existingUser);
+        userDAO.update(existingUser);
     }
 
     @Override
     @Transactional(readOnly = true)
     public User findByUsername(String username) {
-        try {
-            String query = "SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.roles WHERE u.username = :username";
-            return entityManager.createQuery(query, User.class)
-                    .setParameter("username", username)
-                    .getSingleResult();
-        } catch (javax.persistence.NoResultException e) {
-            return null;
-        }
-    }
-
-    // Дополнительный метод для поиска с Optional (если понадобится)
-    @Transactional(readOnly = true)
-    public Optional<User> findByUsernameOptional(String username) {
-        try {
-            String query = "SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.roles WHERE u.username = :username";
-            User user = entityManager.createQuery(query, User.class)
-                    .setParameter("username", username)
-                    .getSingleResult();
-            return Optional.of(user);
-        } catch (javax.persistence.NoResultException e) {
-            return Optional.empty();
-        }
+        return userDAO.findByUsername(username)
+                .orElse(null);
     }
 }

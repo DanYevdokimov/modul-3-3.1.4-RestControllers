@@ -168,16 +168,57 @@ public class User implements UserDetails {
         this.roles = roles;
     }
 
+    /**
+     * Обновляет все поля пользователя из другого объекта User
+     * @param source объект-источник с новыми значениями
+     * @param updatePassword нужно ли обновлять пароль
+     */
+    public void updateFrom(User source, boolean updatePassword) {
+        if (source == null) {
+            return;
+        }
+
+        this.name = source.name;
+        this.lastName = source.lastName;
+        this.age = source.age;
+        this.username = source.username;
+
+        if (updatePassword && source.password != null && !source.password.trim().isEmpty()) {
+            this.password = source.password;
+        }
+
+        if (source.roles != null) {
+            this.roles = source.roles;
+        }
+    }
+
+    /**
+     * Обновляет только базовые поля (без пароля и ролей)
+     * @param source объект-источник с новыми значениями
+     */
+    public void updateBasicInfoFrom(User source) {
+        if (source == null) {
+            return;
+        }
+
+        this.name = source.name;
+        this.lastName = source.lastName;
+        this.age = source.age;
+        this.username = source.username;
+    }
+
     @Override
     public boolean equals(Object o) {
+        if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         User user = (User) o;
-        return Objects.equals(id, user.id) && Objects.equals(name, user.name) && Objects.equals(lastName, user.lastName) && Objects.equals(age, user.age) && Objects.equals(username, user.username) && Objects.equals(password, user.password) && Objects.equals(roles, user.roles);
+        return Objects.equals(id, user.id) &&
+                Objects.equals(username, user.username);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, name, lastName, age, username, password, roles);
+        return Objects.hash(id, username);
     }
 
     @Override

@@ -79,4 +79,4 @@ public class RoleDaoImpl implements RoleDao {
             em.close();
         }
     }
-} // ← Закрывающая фигурная скобка класса была добавлена
+}

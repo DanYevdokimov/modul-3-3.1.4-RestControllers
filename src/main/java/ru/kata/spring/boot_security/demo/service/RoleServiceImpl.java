@@ -5,7 +5,9 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.kata.spring.boot_security.demo.dao.RoleDao;
 import ru.kata.spring.boot_security.demo.model.Role;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @Transactional(readOnly = true)
@@ -38,5 +40,20 @@ public class RoleServiceImpl implements RoleService {
     @Transactional
     public void saveRole(Role role) {
         roleDao.saveRole(role);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Role> getRolesByIds(List<Long> roleIds) {
+        Set<Role> roles = new HashSet<>();
+        if (roleIds != null && !roleIds.isEmpty()) {
+            for (Long roleId : roleIds) {
+                Role role = roleDao.getRoleById(roleId);
+                if (role != null) {
+                    roles.add(role);
+                }
+            }
+        }
+        return roles;
     }
 }
