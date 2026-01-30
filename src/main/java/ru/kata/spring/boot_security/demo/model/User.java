@@ -51,7 +51,7 @@ public class User implements UserDetails {
     @Column(name = "lastname")
     @NotBlank(message = "Поле не может быть пустым")
     @Pattern(regexp = "^[A-Za-zА-Яа-яЁё]+$", message = "Фамилия должна содержать только буквы")
-    @Size(min = 2, max = 50, message = "Имя должно быть от 2 до 50 символов")
+    @Size(min = 2, max = 50, message = "Фамилия должна быть от 2 до 50 символов")
     private String lastName;
 
     @Column(name = "age")
@@ -166,45 +166,6 @@ public class User implements UserDetails {
 
     public void setRoles(Set<Role> roles) {
         this.roles = roles;
-    }
-
-    /**
-     * Обновляет все поля пользователя из другого объекта User
-     * @param source объект-источник с новыми значениями
-     * @param updatePassword нужно ли обновлять пароль
-     */
-    public void updateFrom(User source, boolean updatePassword) {
-        if (source == null) {
-            return;
-        }
-
-        this.name = source.name;
-        this.lastName = source.lastName;
-        this.age = source.age;
-        this.username = source.username;
-
-        if (updatePassword && source.password != null && !source.password.trim().isEmpty()) {
-            this.password = source.password;
-        }
-
-        if (source.roles != null) {
-            this.roles = source.roles;
-        }
-    }
-
-    /**
-     * Обновляет только базовые поля (без пароля и ролей)
-     * @param source объект-источник с новыми значениями
-     */
-    public void updateBasicInfoFrom(User source) {
-        if (source == null) {
-            return;
-        }
-
-        this.name = source.name;
-        this.lastName = source.lastName;
-        this.age = source.age;
-        this.username = source.username;
     }
 
     @Override
