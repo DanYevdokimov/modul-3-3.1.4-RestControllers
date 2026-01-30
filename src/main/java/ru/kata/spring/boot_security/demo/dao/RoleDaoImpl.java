@@ -41,6 +41,6 @@ public class RoleDaoImpl implements RoleDao {
     @Override
     public Role saveRole(Role role) {
         entityManager.persist(role);
-        return role;
+        return role;  // Добавлена возвращаемая роль
     }
 }

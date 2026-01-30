@@ -5,7 +5,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.kata.spring.boot_security.demo.dao.UserDAO;
+import ru.kata.spring.boot_security.demo.dao.UserDao;  // Изменено: UserDAO → UserDao
 import ru.kata.spring.boot_security.demo.model.User;
 
 import javax.persistence.EntityNotFoundException;
@@ -16,12 +16,12 @@ import java.util.Optional;
 @Transactional(readOnly = true)
 public class UserServiceImpl implements UserService {
 
-    private final UserDAO userDAO;
+    private final UserDao userDao;  // Изменено: userDAO → userDao
     private final RoleService roleService;
     private final PasswordEncoder passwordEncoder;
 
-    public UserServiceImpl(UserDAO userDAO, RoleService roleService, PasswordEncoder passwordEncoder) {
-        this.userDAO = userDAO;
+    public UserServiceImpl(UserDao userDao, RoleService roleService, PasswordEncoder passwordEncoder) {
+        this.userDao = userDao;  // Изменено: userDAO → userDao
         this.roleService = roleService;
         this.passwordEncoder = passwordEncoder;
     }
@@ -29,13 +29,13 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional(readOnly = true)
     public List<User> getAllUsers() {
-        return userDAO.getAllUsers();
+        return userDao.getAllUsers();  // Изменено: userDAO → userDao
     }
 
     @Override
     @Transactional(readOnly = true)
     public User getUserById(long id) {
-        return userDAO.getUserById(id)
+        return userDao.getUserById(id)  // Изменено: userDAO → userDao
                 .orElseThrow(() -> new EntityNotFoundException("User with id " + id + " not found"));
     }
 
@@ -47,77 +47,76 @@ public class UserServiceImpl implements UserService {
             return Optional.empty();
         }
         String username = auth.getName();
-        return userDAO.findByUsername(username);
+        return userDao.findByUsername(username);  // Изменено: userDAO → userDao
     }
 
     @Override
     @Transactional
     public User saveUser(User user, List<Long> roleIds) {
-        // Бизнес-логика: проверка уникальности username
-        Optional<User> existingUser = userDAO.findByUsername(user.getUsername());
+        Optional<User> existingUser = userDao.findByUsername(user.getUsername());  // Изменено: userDAO → userDao
         if (existingUser.isPresent()) {
             throw new RuntimeException("User with username " + user.getUsername() + " already exists");
         }
 
-        // Бизнес-логика: шифрование пароля
         user.setPassword(passwordEncoder.encode(user.getPassword()));
 
-        // Бизнес-логика: назначение ролей
         if (roleIds != null && !roleIds.isEmpty()) {
             user.setRoles(roleService.getRolesByIds(roleIds));
         }
 
-        return userDAO.save(user);
+        return userDao.save(user);  // Изменено: userDAO → userDao
     }
 
     @Override
     @Transactional
     public void deleteUser(long id) {
-        // Бизнес-логика: проверка существования пользователя
-        if (!userDAO.getUserById(id).isPresent()) {
+        if (!userDao.getUserById(id).isPresent()) {  // Изменено: userDAO → userDao
             throw new EntityNotFoundException("User with id " + id + " not found");
         }
-        userDAO.delete(id);
+        userDao.delete(id);  // Изменено: userDAO → userDao
     }
 
     @Override
     @Transactional
     public void updateUser(User user, List<Long> roleIds) {
-        // Бизнес-логика: получаем существующего пользователя
+        // 1. Получаем существующего пользователя из БД
         User existingUser = getUserById(user.getId());
 
-        // Бизнес-логика: проверка уникальности username
+        // 2. Проверка уникальности username
         if (!existingUser.getUsername().equals(user.getUsername())) {
-            Optional<User> userWithSameUsername = userDAO.findByUsername(user.getUsername());
+            Optional<User> userWithSameUsername = userDao.findByUsername(user.getUsername());  // Изменено: userDAO → userDao
             if (userWithSameUsername.isPresent() && userWithSameUsername.get().getId() != user.getId()) {
                 throw new RuntimeException("User with username " + user.getUsername() + " already exists");
             }
         }
 
-        // Бизнес-логика: обновление пароля если указан
-        boolean updatePassword = user.getPassword() != null && !user.getPassword().trim().isEmpty();
-        if (updatePassword) {
-            existingUser.setPassword(passwordEncoder.encode(user.getPassword()));
+        // 3. Обновление пароля если указан
+        if (user.getPassword() != null && !user.getPassword().trim().isEmpty()) {
+            user.setPassword(passwordEncoder.encode(user.getPassword()));
+        } else {
+            // Сохраняем текущий пароль
+            user.setPassword(existingUser.getPassword());
         }
 
-        // Бизнес-логика: обновление базовой информации
-        existingUser.setName(user.getName());
-        existingUser.setLastName(user.getLastName());
-        existingUser.setAge(user.getAge());
-        existingUser.setUsername(user.getUsername());
-
-        // Бизнес-логика: обновление ролей
-        if (roleIds != null) {
-            existingUser.setRoles(roleService.getRolesByIds(roleIds));
+        // 4. Обновление ролей
+        if (roleIds != null && !roleIds.isEmpty()) {
+            user.setRoles(roleService.getRolesByIds(roleIds));
+        } else {
+            // Сохраняем текущие роли
+            user.setRoles(existingUser.getRoles());
         }
 
-        userDAO.update(existingUser);
+        // 5. Копируем ID (важно для merge)
+        user.setId(existingUser.getId());
+
+        // 6. ОДИН ВЫЗОВ merge - обновление всех полей одним запросом к БД
+        userDao.update(user);  // Изменено: userDAO → userDao
     }
 
     @Override
     @Transactional(readOnly = true)
     public User findByUsername(String username) {
-        return userDAO.findByUsername(username)
+        return userDao.findByUsername(username)  // Изменено: userDAO → userDao
                 .orElse(null);
     }
 }
